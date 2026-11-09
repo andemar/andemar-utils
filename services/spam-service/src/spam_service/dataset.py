@@ -11,7 +11,6 @@ Expected folder structure:
 Supported image formats: jpg, jpeg, png, webp, bmp, gif (PIL-readable).
 """
 
-import os
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -60,7 +59,7 @@ class SpamDataset(Dataset):
 
     def __init__(
         self,
-        data_dir: str,
+        data_dir: str | Path,
         transform: Optional[Callable] = None,
         indices: Optional[List[int]] = None,
     ) -> None:
@@ -152,7 +151,6 @@ def get_train_transforms(img_size: int = 380) -> transforms.Compose:
         ),
         transforms.ToTensor(),
         transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-        # RandomErasing works on tensors; scale simulates small-to-medium occlusions
         transforms.RandomErasing(
             p=RANDOM_ERASE_PROB,
             scale=(0.02, 0.2),
@@ -209,3 +207,4 @@ def get_sample_weights(labels: List[int]) -> List[float]:
 
     sample_weights = [class_weights[lbl] for lbl in labels]
     return sample_weights
+

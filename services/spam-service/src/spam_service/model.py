@@ -13,6 +13,7 @@ Two-phase fine-tuning strategy:
   - Phase 2: unfreeze_last_blocks(n=2) → last N feature blocks + head are trained
 """
 
+import os
 import torch
 import torch.nn as nn
 from torchvision import models
@@ -25,8 +26,14 @@ NUM_CLASSES: int = 1          # Binary output (logit); sigmoid applied at infere
 DROPOUT_RATE: float = 0.4     # EfficientNet-B4 default dropout before classifier
 
 
-def _require_gpu() -> None:
-    """Raise a RuntimeError immediately if no CUDA-capable GPU is available."""
+def _require_gpu(force_cpu: bool = False) -> None:
+    """
+    Raise a RuntimeError immediately if no CUDA-capable GPU is available,
+    unless force_cpu is True or SPAM_SERVICE_ALLOW_CPU is set.
+    """
+    if force_cpu or os.environ.get("SPAM_SERVICE_ALLOW_CPU") == "1":
+        return
+
     if not torch.cuda.is_available():
         raise RuntimeError(
             "No CUDA GPU detected. This project requires an NVIDIA GPU with CUDA.\n"
@@ -35,7 +42,7 @@ def _require_gpu() -> None:
         )
 
 
-def build_model() -> nn.Module:
+def build_model(pretrained: bool = True, force_cpu: bool = False) -> nn.Module:
     """
     Build and return an EfficientNet-B4 model with a binary classifier head.
 
@@ -43,13 +50,17 @@ def build_model() -> nn.Module:
     The original classifier head is replaced with:
         Dropout(0.4) -> Linear(1792, 1)
 
-    Returns:
-        model (nn.Module): Ready-to-train model (on CPU; caller moves to GPU).
-    """
-    _require_gpu()
+    Args:
+        pretrained: Whether to load ImageNet pretrained weights (default: True).
+        force_cpu:  If True, bypasses CUDA check allowing CPU execution/testing.
 
-    # Load EfficientNet-B4 with the latest recommended ImageNet pretrained weights
-    model = models.efficientnet_b4(weights=EfficientNet_B4_Weights.IMAGENET1K_V1)
+    Returns:
+        model (nn.Module): Ready-to-train model.
+    """
+    _require_gpu(force_cpu=force_cpu)
+
+    weights = EfficientNet_B4_Weights.IMAGENET1K_V1 if pretrained else None
+    model = models.efficientnet_b4(weights=weights)
 
     # Replace the classifier head for binary classification
     # EfficientNet-B4's classifier is: Sequential(Dropout(p=0.4), Linear(1792, 1000))
@@ -72,11 +83,9 @@ def freeze_base(model: nn.Module) -> None:
     Args:
         model: The EfficientNet-B4 model returned by build_model().
     """
-    # Freeze everything first
     for param in model.parameters():
         param.requires_grad = False
 
-    # Unfreeze only the classifier head
     for param in model.classifier.parameters():
         param.requires_grad = True
 
@@ -94,11 +103,9 @@ def unfreeze_last_blocks(model: nn.Module, n_blocks: int = 2) -> None:
         model:    The EfficientNet-B4 model.
         n_blocks: Number of trailing feature blocks to unfreeze (default: 2).
     """
-    # Unfreeze the classifier head
     for param in model.classifier.parameters():
         param.requires_grad = True
 
-    # model.features is a Sequential of blocks; unfreeze last n_blocks
     feature_blocks = list(model.features.children())
     for block in feature_blocks[-n_blocks:]:
         for param in block.parameters():
@@ -108,3 +115,4 @@ def unfreeze_last_blocks(model: nn.Module, n_blocks: int = 2) -> None:
 def count_trainable_params(model: nn.Module) -> int:
     """Return the number of parameters that will be updated during training."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+

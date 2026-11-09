@@ -1,4 +1,12 @@
-.idea
-.venv
+.idea/
+.vscode/*
+.venv/
 dataset/not_spam/*
 dataset/spam/*
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/

@@ -11,11 +11,11 @@ show_help() {
     echo "  docker run --gpus all ... spam-service scan [scan-options]"
     echo ""
     echo "Commands:"
-    echo "  train       Train EfficientNet-B4 classifier (train.py)"
+    echo "  train       Train EfficientNet-B4 classifier (spam-train)"
     echo "              Default dataset : /dataset (expects /dataset/spam & /dataset/not_spam)"
     echo "              Default output  : /output"
     echo ""
-    echo "  scan        Scan folder for spam images (scan_folder.py)"
+    echo "  scan        Scan folder for spam images (spam-scan)"
     echo "              Default folder  : /scan"
     echo "              Default model   : /models/best_model.pt (or /output/best_model.pt)"
     echo ""
@@ -44,7 +44,7 @@ if [ "$1" = "train" ]; then
         OUTPUT_ARG=(--output_dir /output)
     fi
 
-    exec python train.py "${DATA_ARG[@]}" "${OUTPUT_ARG[@]}" "$@"
+    exec python -m spam_service.train "${DATA_ARG[@]}" "${OUTPUT_ARG[@]}" "$@"
 
 elif [ "$1" = "scan" ]; then
     shift
@@ -71,7 +71,7 @@ elif [ "$1" = "scan" ]; then
         fi
     fi
 
-    exec python scan_folder.py "${FOLDER_ARG[@]}" "${MODEL_ARG[@]}" "$@"
+    exec python -m spam_service.scan "${FOLDER_ARG[@]}" "${MODEL_ARG[@]}" "$@"
 
 elif [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ -z "$1" ]; then
     show_help
@@ -79,4 +79,3 @@ elif [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ -z "$1" ]; then
 else
     exec "$@"
 fi
-

@@ -13,7 +13,7 @@ import csv
 import math
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import torch
 import torch.nn as nn
@@ -44,7 +44,6 @@ def compute_metrics(
     Returns:
         Dictionary with keys: accuracy, precision, recall, f1.
     """
-    # Convert logits → probabilities → binary predictions
     probs = [_sigmoid(l) for l in y_logits]
     preds = [1 if p >= threshold else 0 for p in probs]
 
@@ -91,16 +90,6 @@ def get_pos_weight(labels: List[int], device: torch.device) -> torch.Tensor:
     Compute the pos_weight scalar for BCEWithLogitsLoss.
 
     pos_weight = num_negatives / num_positives
-
-    This penalizes the model more for false negatives (missing spam), which is
-    critical because spam is the minority class.
-
-    Args:
-        labels : List of integer labels (0 = not_spam, 1 = spam).
-        device : Target device for the returned tensor.
-
-    Returns:
-        A 1-element float tensor suitable for BCEWithLogitsLoss(pos_weight=...).
     """
     num_pos = sum(1 for l in labels if l == 1)   # spam count
     num_neg = sum(1 for l in labels if l == 0)   # not_spam count
@@ -120,26 +109,12 @@ def get_pos_weight(labels: List[int], device: torch.device) -> torch.Tensor:
 
 def save_checkpoint(
     model: nn.Module,
-    output_dir: str,
+    output_dir: str | Path,
     epoch: int,
     val_f1: float,
     filename: str = "best_model.pt",
 ) -> None:
-    """
-    Save the model state dict along with training metadata.
-
-    The saved file contains:
-      - "model_state_dict"  : model weights
-      - "epoch"             : epoch number when saved
-      - "val_f1"            : validation F1 score at save time
-
-    Args:
-        model      : Trained PyTorch model.
-        output_dir : Directory where the checkpoint file is written.
-        epoch      : Current epoch number (1-indexed).
-        val_f1     : Validation F1 score that triggered this save.
-        filename   : Output filename (default: best_model.pt).
-    """
+    """Save the model state dict along with training metadata."""
     os.makedirs(output_dir, exist_ok=True)
     save_path = Path(output_dir) / filename
     torch.save(
@@ -153,19 +128,9 @@ def save_checkpoint(
     print(f"  [Checkpoint] Saved best model → {save_path}  (epoch {epoch}, val F1={val_f1:.4f})")
 
 
-def load_checkpoint(model: nn.Module, checkpoint_path: str, device: torch.device) -> Dict[str, Any]:
-    """
-    Load model weights from a checkpoint file.
-
-    Args:
-        model           : The model architecture (must match the saved one).
-        checkpoint_path : Path to the .pt checkpoint file.
-        device          : Device to load the weights onto.
-
-    Returns:
-        The metadata dict (keys: epoch, val_f1).
-    """
-    checkpoint = torch.load(checkpoint_path, map_location=device)
+def load_checkpoint(model: nn.Module, checkpoint_path: str | Path, device: torch.device) -> Dict[str, Any]:
+    """Load model weights from a checkpoint file."""
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     return {k: v for k, v in checkpoint.items() if k != "model_state_dict"}
 
@@ -174,21 +139,13 @@ def load_checkpoint(model: nn.Module, checkpoint_path: str, device: torch.device
 # CSV training logger
 # ---------------------------------------------------------------------------
 
-def log_epoch(csv_path: str, row: Dict[str, Any]) -> None:
-    """
-    Append one row of training metrics to a CSV log file.
-
-    If the file does not exist, it is created with a header row.
-
-    Args:
-        csv_path : Absolute or relative path to the CSV file.
-        row      : Dictionary where keys become column names.
-    """
+def log_epoch(csv_path: str | Path, row: Dict[str, Any]) -> None:
+    """Append one row of training metrics to a CSV log file."""
     csv_path = Path(csv_path)
     os.makedirs(csv_path.parent, exist_ok=True)
 
     file_exists = csv_path.is_file()
-    with open(csv_path, "a", newline="") as f:
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(row.keys()))
         if not file_exists:
             writer.writeheader()
@@ -200,12 +157,7 @@ def log_epoch(csv_path: str, row: Dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 def print_gpu_memory(label: str = "") -> None:
-    """
-    Print current GPU memory usage in MB.
-
-    Args:
-        label: Optional prefix string shown before the memory stats.
-    """
+    """Print current GPU memory usage in MB."""
     if not torch.cuda.is_available():
         return
     allocated_mb = torch.cuda.memory_allocated() / 1024 ** 2
@@ -219,18 +171,7 @@ def print_gpu_memory(label: str = "") -> None:
 # ---------------------------------------------------------------------------
 
 def format_metrics_str(phase: str, loss: float, metrics: Dict[str, float]) -> str:
-    """
-    Format a one-line summary string for printing during training.
-
-    Args:
-        phase   : "Train" or "Val"
-        loss    : Average loss for the epoch.
-        metrics : Dict from compute_metrics().
-
-    Returns:
-        Formatted string, e.g.:
-        "  Train | Loss: 0.3421 | Acc: 0.8900 | P: 0.8500 | R: 0.9100 | F1: 0.8789"
-    """
+    """Format a one-line summary string for printing during training."""
     return (
         f"  {phase:5s} | Loss: {loss:.4f} | "
         f"Acc: {metrics['accuracy']:.4f} | "
@@ -238,3 +179,4 @@ def format_metrics_str(phase: str, loss: float, metrics: Dict[str, float]) -> st
         f"R: {metrics['recall']:.4f} | "
         f"F1: {metrics['f1']:.4f}"
     )
+
