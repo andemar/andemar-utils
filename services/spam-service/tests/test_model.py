@@ -5,6 +5,7 @@ from spam_service.model import (
     build_model,
     count_trainable_params,
     freeze_base,
+    unfreeze_all,
     unfreeze_last_blocks,
 )
 
@@ -41,4 +42,9 @@ def test_freezing_and_unfreezing():
     unfreeze_last_blocks(model, n_blocks=2)
     unfrozen_params = count_trainable_params(model)
     assert unfrozen_params > head_params
+
+    # Unfreeze all
+    unfreeze_all(model)
+    assert all(p.requires_grad for p in model.parameters())
+    assert count_trainable_params(model) > unfrozen_params
 

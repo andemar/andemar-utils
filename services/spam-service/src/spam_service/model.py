@@ -17,13 +17,18 @@ import os
 import torch
 import torch.nn as nn
 from torchvision import models
-from torchvision.models import EfficientNet_B4_Weights
+from torchvision.models import (
+    EfficientNet_B4_Weights,
+    MobileNet_V3_Small_Weights,
+    MobileNet_V3_Large_Weights,
+)
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 NUM_CLASSES: int = 1          # Binary output (logit); sigmoid applied at inference
 DROPOUT_RATE: float = 0.4     # EfficientNet-B4 default dropout before classifier
+SUPPORTED_ARCHITECTURES = ("efficientnet_b4", "mobilenet_v3_small", "mobilenet_v3_large")
 
 
 def _require_gpu(force_cpu: bool = False) -> None:
@@ -42,36 +47,71 @@ def _require_gpu(force_cpu: bool = False) -> None:
         )
 
 
-def build_model(pretrained: bool = True, force_cpu: bool = False) -> nn.Module:
+def build_model(
+    pretrained: bool = True,
+    force_cpu: bool = False,
+    arch: str = "efficientnet_b4",
+    num_classes: int = NUM_CLASSES,
+    dropout: float = DROPOUT_RATE,
+) -> nn.Module:
     """
-    Build and return an EfficientNet-B4 model with a binary classifier head.
+    Build and return a classification model with a binary classifier head.
 
-    The base network is loaded with ImageNet pretrained weights.
-    The original classifier head is replaced with:
-        Dropout(0.4) -> Linear(1792, 1)
+    Supported architectures:
+      - 'efficientnet_b4': ImageNet-pretrained EfficientNet-B4 (1792 -> num_classes)
+      - 'mobilenet_v3_small': ImageNet-pretrained MobileNetV3-Small (1024 -> num_classes)
+      - 'mobilenet_v3_large': ImageNet-pretrained MobileNetV3-Large (1280 -> num_classes)
 
     Args:
-        pretrained: Whether to load ImageNet pretrained weights (default: True).
-        force_cpu:  If True, bypasses CUDA check allowing CPU execution/testing.
+        pretrained:  Whether to load ImageNet pretrained weights (default: True).
+        force_cpu:   If True, bypasses CUDA check allowing CPU execution/testing.
+        arch:        Model architecture name (default: 'efficientnet_b4').
+        num_classes: Number of output units (default: 1 for binary logit).
+        dropout:     Dropout rate before final linear layer.
 
     Returns:
         model (nn.Module): Ready-to-train model.
     """
     _require_gpu(force_cpu=force_cpu)
 
-    weights = EfficientNet_B4_Weights.IMAGENET1K_V1 if pretrained else None
-    model = models.efficientnet_b4(weights=weights)
-
-    # Replace the classifier head for binary classification
-    # EfficientNet-B4's classifier is: Sequential(Dropout(p=0.4), Linear(1792, 1000))
-    in_features: int = model.classifier[1].in_features  # 1792
-
-    model.classifier = nn.Sequential(
-        nn.Dropout(p=DROPOUT_RATE, inplace=True),
-        nn.Linear(in_features, NUM_CLASSES),
-    )
+    arch_lower = arch.lower().replace("-", "_")
+    if arch_lower == "efficientnet_b4":
+        weights = EfficientNet_B4_Weights.IMAGENET1K_V1 if pretrained else None
+        model = models.efficientnet_b4(weights=weights)
+        in_features: int = model.classifier[1].in_features  # 1792
+        model.classifier = nn.Sequential(
+            nn.Dropout(p=dropout, inplace=True),
+            nn.Linear(in_features, num_classes),
+        )
+    elif arch_lower in ("mobilenet_v3_small", "mobilenetv3_small"):
+        weights = MobileNet_V3_Small_Weights.IMAGENET1K_V1 if pretrained else None
+        model = models.mobilenet_v3_small(weights=weights)
+        in_features = model.classifier[3].in_features  # 1024
+        model.classifier[2] = nn.Dropout(p=dropout, inplace=True)
+        model.classifier[3] = nn.Linear(in_features, num_classes)
+    elif arch_lower in ("mobilenet_v3_large", "mobilenetv3_large"):
+        weights = MobileNet_V3_Large_Weights.IMAGENET1K_V1 if pretrained else None
+        model = models.mobilenet_v3_large(weights=weights)
+        in_features = model.classifier[3].in_features  # 1280
+        model.classifier[2] = nn.Dropout(p=dropout, inplace=True)
+        model.classifier[3] = nn.Linear(in_features, num_classes)
+    else:
+        raise ValueError(
+            f"Unsupported architecture: '{arch}'. Supported options: {SUPPORTED_ARCHITECTURES}"
+        )
 
     return model
+
+
+def unfreeze_all(model: nn.Module) -> None:
+    """
+    Unfreeze all parameters across the entire network for full fine-tuning / refinement.
+
+    Args:
+        model: PyTorch model to unfreeze.
+    """
+    for param in model.parameters():
+        param.requires_grad = True
 
 
 def freeze_base(model: nn.Module) -> None:

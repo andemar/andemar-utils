@@ -15,6 +15,11 @@ show_help() {
     echo "              Default dataset : /dataset (expects /dataset/spam & /dataset/not_spam)"
     echo "              Default output  : /output"
     echo ""
+    echo "  refine      Fine-tune existing model on new images (spam-refine)"
+    echo "              Default model   : /models/best_model.pt (or /output/best_model.pt)"
+    echo "              Default dataset : /dataset"
+    echo "              Default output  : /output"
+    echo ""
     echo "  scan        Scan folder for spam images (spam-scan)"
     echo "              Default folder  : /scan"
     echo "              Default model   : /models/best_model.pt (or /output/best_model.pt)"
@@ -45,6 +50,39 @@ if [ "$1" = "train" ]; then
     fi
 
     exec python -m spam_service.train "${DATA_ARG[@]}" "${OUTPUT_ARG[@]}" "$@"
+
+elif [ "$1" = "refine" ]; then
+    shift
+    DATA_ARG=()
+    OUTPUT_ARG=()
+    MODEL_ARG=()
+
+    HAS_DATA=0
+    HAS_OUTPUT=0
+    HAS_MODEL=0
+    for arg in "$@"; do
+        case "$arg" in
+            --data_dir*|--spam_dir*) HAS_DATA=1 ;;
+            --output_dir*) HAS_OUTPUT=1 ;;
+            --base_model*) HAS_MODEL=1 ;;
+        esac
+    done
+
+    if [ $HAS_DATA -eq 0 ]; then
+        DATA_ARG=(--data_dir /dataset)
+    fi
+    if [ $HAS_OUTPUT -eq 0 ]; then
+        OUTPUT_ARG=(--output_dir /output)
+    fi
+    if [ $HAS_MODEL -eq 0 ]; then
+        if [ -f "/models/best_model.pt" ]; then
+            MODEL_ARG=(--base_model /models/best_model.pt)
+        elif [ -f "/output/best_model.pt" ]; then
+            MODEL_ARG=(--base_model /output/best_model.pt)
+        fi
+    fi
+
+    exec python -m spam_service.refine "${MODEL_ARG[@]}" "${DATA_ARG[@]}" "${OUTPUT_ARG[@]}" "$@"
 
 elif [ "$1" = "scan" ]; then
     shift

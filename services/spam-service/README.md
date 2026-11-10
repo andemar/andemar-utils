@@ -38,12 +38,17 @@ spam-train --data_dir ./dataset --epochs 30
 # or:
 python -m spam_service.train --data_dir ./dataset --epochs 30
 
-# 4. Scan a folder:
+# 4. Refine / fine-tune existing checkpoint on new local images:
+spam-refine --base_model ./output/best_model.pt --data_dir ./new_images --epochs 10 --lr 1e-5
+# or:
+python -m spam_service.refine --base_model ./output/best_model.pt --data_dir ./new_images
+
+# 5. Scan a folder:
 spam-scan --folder ./my_manga_folder --move_spam
 # or:
 python -m spam_service.scan --folder ./my_manga_folder --rename_spam --threshold 0.83
 
-# 5. Run tests:
+# 6. Run tests:
 pytest
 ```
 
@@ -77,6 +82,33 @@ Point directly to your 2 separate host dataset folders (spam and not spam) and y
 ```
 
 > **Note:** The trained `best_model.pt` and `training_log.csv` are written directly to your host's `-OutputDir`.
+
+---
+
+### Model Refinement / Fine-Tuning (`refine`)
+Fine-tune an existing model checkpoint on newly supplied or misclassified images without retraining from scratch:
+
+```powershell
+# Windows (PowerShell) - Incremental refinement on new images
+.\spam-service.ps1 refine `
+  -BaseModel "F:\AI\Training\output\best_model.pt" `
+  -DataDir "F:\AI\Training\new_dataset" `
+  -OutputDir "F:\AI\Training\output" `
+  -Epochs 10 `
+  -LR 1e-5
+```
+
+```bash
+# Linux / WSL (Bash)
+./spam-service.sh refine \
+  --base-model "/path/to/output/best_model.pt" \
+  --data-dir "/path/to/new_dataset" \
+  --output-dir "/path/to/output" \
+  --epochs 10 \
+  --lr 1e-5
+```
+
+> **Versioning:** Automatically outputs `<base_stem>_refined_v<N>.pt` (e.g. `best_model_refined_v1.pt`) and records epoch progression in `refinement_log.csv`, preserving your original base checkpoint untouched.
 
 ---
 

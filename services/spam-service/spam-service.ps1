@@ -21,7 +21,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0, Mandatory = $true)]
-    [ValidateSet('train', 'scan', 'build', 'help')]
+    [ValidateSet('train', 'scan', 'refine', 'build', 'help')]
     [string]$Action,
 
     # --- Training parameters ---
@@ -33,6 +33,11 @@ param(
     [int]$BatchSize,
     [double]$LR,
     [int]$ImgSize,
+
+    # --- Refinement parameters ---
+    [string]$BaseModel = "./output/best_model.pt",
+    [string]$VersionTag,
+    [string]$Arch,
 
     # --- Scanning parameters ---
     [string]$Folder,
@@ -106,6 +111,56 @@ switch ($Action) {
         Write-Host "Starting training with NVIDIA GPU inside Docker..." -ForegroundColor Cyan
         $ttyArg = if ([System.Console]::IsInputRedirected) { "-i" } else { "-it" }
         $cmd = "docker run --rm $ttyArg --gpus all --shm-size=4g $mountArgs $ImageTag train $trainArgs"
+        Invoke-Expression $cmd
+        break
+    }
+
+    'refine' {
+        $mountArgs = @()
+        $refineArgs = @()
+
+        # Output directory mount
+        $resolvedOutput = Resolve-FullPath -Path $OutputDir -MustExist $false
+        if (-not (Test-Path $resolvedOutput)) {
+            New-Item -ItemType Directory -Path $resolvedOutput -Force | Out-Null
+        }
+        $mountArgs += "-v", "`"${resolvedOutput}:/output`""
+
+        # Base model mount
+        if ($BaseModel) {
+            $resolvedBase = Resolve-FullPath -Path $BaseModel -MustExist $true
+            $baseItem = Get-Item -LiteralPath $resolvedBase
+            $baseDir = $baseItem.DirectoryName
+            $baseFile = $baseItem.Name
+            $mountArgs += "-v", "`"${baseDir}:/models:ro`""
+            $refineArgs += "--base_model", "/models/$baseFile"
+        } else {
+            throw "Parameter -BaseModel is required for refine action."
+        }
+
+        # Dataset mounts
+        if ($SpamDir -and $NotSpamDir) {
+            $resolvedSpam = Resolve-FullPath -Path $SpamDir -MustExist $true
+            $resolvedNotSpam = Resolve-FullPath -Path $NotSpamDir -MustExist $true
+            $mountArgs += "-v", "`"${resolvedSpam}:/dataset/spam:ro`""
+            $mountArgs += "-v", "`"${resolvedNotSpam}:/dataset/not_spam:ro`""
+        } elseif ($DataDir) {
+            $resolvedData = Resolve-FullPath -Path $DataDir -MustExist $true
+            $mountArgs += "-v", "`"${resolvedData}:/dataset:ro`""
+        } else {
+            throw "You must provide either -SpamDir and -NotSpamDir OR -DataDir to refine."
+        }
+
+        if ($Epochs) { $refineArgs += "--epochs", $Epochs }
+        if ($BatchSize) { $refineArgs += "--batch_size", $BatchSize }
+        if ($LR) { $refineArgs += "--lr", $LR }
+        if ($ImgSize) { $refineArgs += "--img_size", $ImgSize }
+        if ($VersionTag) { $refineArgs += "--version_tag", $VersionTag }
+        if ($Arch) { $refineArgs += "--arch", $Arch }
+
+        Write-Host "Starting model refinement with NVIDIA GPU inside Docker..." -ForegroundColor Cyan
+        $ttyArg = if ([System.Console]::IsInputRedirected) { "-i" } else { "-it" }
+        $cmd = "docker run --rm $ttyArg --gpus all --shm-size=4g $mountArgs $ImageTag refine $refineArgs"
         Invoke-Expression $cmd
         break
     }

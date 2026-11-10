@@ -10,6 +10,7 @@ from spam_service.model import (
     build_model,
     count_trainable_params,
     freeze_base,
+    unfreeze_all,
     unfreeze_last_blocks,
 )
 from spam_service.dataset import (
@@ -21,16 +22,20 @@ from spam_service.dataset import (
 from spam_service.utils import (
     compute_metrics,
     format_metrics_str,
+    get_next_version,
     get_pos_weight,
     load_checkpoint,
     log_epoch,
     save_checkpoint,
+    save_refined_checkpoint,
 )
+from spam_service.refine import refine
 
 __all__ = [
     "__version__",
     "build_model",
     "freeze_base",
+    "unfreeze_all",
     "unfreeze_last_blocks",
     "count_trainable_params",
     "SpamDataset",
@@ -40,8 +45,11 @@ __all__ = [
     "compute_metrics",
     "get_pos_weight",
     "save_checkpoint",
+    "save_refined_checkpoint",
+    "get_next_version",
     "load_checkpoint",
     "log_epoch",
     "format_metrics_str",
+    "refine",
 ]
 

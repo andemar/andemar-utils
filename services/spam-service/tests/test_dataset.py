@@ -70,3 +70,44 @@ def test_transforms_shapes():
     assert t_out.shape == (3, 160, 160)
     assert v_out.shape == (3, 160, 160)
 
+
+def test_spam_dataset_with_ham_alias(tmp_path, create_dummy_image):
+    dataset_dir = tmp_path / "alias_dataset"
+    spam_dir = dataset_dir / "spam"
+    ham_dir = dataset_dir / "ham"  # using 'ham' alias instead of 'not_spam'
+
+    create_dummy_image(spam_dir / "spam_0.jpg")
+    create_dummy_image(ham_dir / "ham_0.jpg")
+
+    ds = SpamDataset(data_dir=dataset_dir)
+    assert len(ds) == 2
+    assert ds.get_labels() == [0, 1]
+
+
+def test_spam_dataset_separate_dirs(tmp_path, create_dummy_image):
+    s_dir = tmp_path / "custom_spam"
+    ns_dir = tmp_path / "custom_clean"
+
+    create_dummy_image(s_dir / "s.jpg")
+    create_dummy_image(ns_dir / "c.png")
+
+    ds = SpamDataset(spam_dir=s_dir, not_spam_dir=ns_dir)
+    assert len(ds) == 2
+
+
+def test_spam_dataset_corrupt_image_skipped(tmp_path, create_dummy_image):
+    dataset_dir = tmp_path / "corrupt_test"
+    spam_dir = dataset_dir / "spam"
+    not_spam_dir = dataset_dir / "not_spam"
+
+    create_dummy_image(spam_dir / "valid_spam.jpg")
+    create_dummy_image(not_spam_dir / "valid_clean.jpg")
+
+    # Create a corrupted file
+    corrupt_file = spam_dir / "corrupted.jpg"
+    corrupt_file.write_bytes(b"NOT_A_VALID_JPEG_HEADER_CORRUPTED_BYTES")
+
+    # With verify_images=True, the corrupt file should be skipped without throwing
+    ds = SpamDataset(data_dir=dataset_dir, verify_images=True)
+    assert len(ds) == 2
+

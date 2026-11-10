@@ -26,6 +26,6 @@ COPY src/ ./src/
 COPY entrypoint.sh ./
 RUN pip install --no-cache-dir -e . && chmod +x /app/entrypoint.sh
 
-# Use entrypoint dispatcher to expose 'train' and 'scan' utilities
+# Use entrypoint dispatcher to expose 'train', 'refine', and 'scan' utilities
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["--help"]

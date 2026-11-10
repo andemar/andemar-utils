@@ -36,6 +36,7 @@ dev = [
 spam-service = "spam_service.cli:main"
 spam-train = "spam_service.train:main"
 spam-scan = "spam_service.scan:main"
+spam-refine = "spam_service.refine:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -11,6 +11,7 @@ show_help() {
     echo "  ./spam-service.sh build"
     echo "  ./spam-service.sh train --spam-dir <path> --not-spam-dir <path> [--output-dir <path>] [train-args]"
     echo "  ./spam-service.sh train --data-dir <path> [--output-dir <path>] [train-args]"
+    echo "  ./spam-service.sh refine --base-model <path> (--data-dir <path> | --spam-dir <path> --not-spam-dir <path>) [refine-args]"
     echo "  ./spam-service.sh scan --folder <path> [--model <path>] [--move-spam] [--rename-spam] [--threshold <0.83>]"
     echo "=================================================================="
 }
@@ -61,6 +62,58 @@ case "$ACTION" in
         [ ! -t 0 ] && TTY_ARG="-i"
         echo "Running training container with NVIDIA GPU..."
         docker run --rm $TTY_ARG --gpus all --shm-size=4g "${MOUNTS[@]}" "$IMAGE_TAG" train "${EXTRA_ARGS[@]}"
+        ;;
+
+    refine)
+        BASE_MODEL="./output/best_model.pt"
+        SPAM_DIR=""
+        NOT_SPAM_DIR=""
+        DATA_DIR=""
+        OUTPUT_DIR="./output"
+        EXTRA_ARGS=()
+
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --base-model) BASE_MODEL="$2"; shift 2 ;;
+                --spam-dir) SPAM_DIR="$2"; shift 2 ;;
+                --not-spam-dir) NOT_SPAM_DIR="$2"; shift 2 ;;
+                --data-dir) DATA_DIR="$2"; shift 2 ;;
+                --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
+                --version-tag) EXTRA_ARGS+=("--version_tag" "$2"); shift 2 ;;
+                *) EXTRA_ARGS+=("$1"); shift ;;
+            esac
+        done
+
+        mkdir -p "$OUTPUT_DIR"
+        ABS_OUTPUT="$(cd "$OUTPUT_DIR" && pwd)"
+        MOUNTS=("-v" "${ABS_OUTPUT}:/output")
+
+        if [[ -f "$BASE_MODEL" ]]; then
+            ABS_MODEL_DIR="$(cd "$(dirname "$BASE_MODEL")" && pwd)"
+            MODEL_FILE="$(basename "$BASE_MODEL")"
+            MOUNTS+=("-v" "${ABS_MODEL_DIR}:/models:ro")
+            EXTRA_ARGS+=("--base_model" "/models/${MODEL_FILE}")
+        else
+            echo "Error: --base-model file '$BASE_MODEL' not found"
+            exit 1
+        fi
+
+        if [[ -n "$SPAM_DIR" && -n "$NOT_SPAM_DIR" ]]; then
+            ABS_SPAM="$(cd "$SPAM_DIR" && pwd)"
+            ABS_NOT_SPAM="$(cd "$NOT_SPAM_DIR" && pwd)"
+            MOUNTS+=("-v" "${ABS_SPAM}:/dataset/spam:ro" "-v" "${ABS_NOT_SPAM}:/dataset/not_spam:ro")
+        elif [[ -n "$DATA_DIR" ]]; then
+            ABS_DATA="$(cd "$DATA_DIR" && pwd)"
+            MOUNTS+=("-v" "${ABS_DATA}:/dataset:ro")
+        else
+            echo "Error: Must specify either (--spam-dir and --not-spam-dir) OR --data-dir"
+            exit 1
+        fi
+
+        TTY_ARG="-it"
+        [ ! -t 0 ] && TTY_ARG="-i"
+        echo "Running refinement container with NVIDIA GPU..."
+        docker run --rm $TTY_ARG --gpus all --shm-size=4g "${MOUNTS[@]}" "$IMAGE_TAG" refine "${EXTRA_ARGS[@]}"
         ;;
 
     scan)
