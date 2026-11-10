@@ -24,6 +24,9 @@
 # Machine learning utilities (stratified split, metrics reference)
 scikit-learn>=1.4.0
 
+# Safe weight serialization format (.safetensors)
+safetensors>=0.4.3
+
 # Progress bar for scan_folder.py
 tqdm>=4.66.0
 

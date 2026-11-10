@@ -20,6 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "scikit-learn>=1.4.0",
+    "safetensors>=0.4.3",
     "tqdm>=4.66.0",
     "pandas>=2.2.0",
     "Pillow>=10.3.0",

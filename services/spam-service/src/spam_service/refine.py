@@ -45,6 +45,7 @@ from spam_service.utils import (
     format_metrics_str,
     get_next_version,
     get_pos_weight,
+    inspect_checkpoint_metadata,
     load_checkpoint,
     log_epoch,
     print_gpu_memory,
@@ -141,6 +142,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         action="store_true",
         default=False,
         help="Verify PIL image headers and skip corrupt files during ingestion",
+    )
+    parser.add_argument(
+        "--export_safetensors",
+        action="store_true",
+        default=False,
+        help="Also export refined checkpoint in .safetensors format (auto-enabled if base_model is .safetensors)",
     )
     parser.add_argument(
         "--force_cpu",
@@ -263,18 +270,19 @@ def refine(args: argparse.Namespace) -> Path:
     # 2. Inspect checkpoint and determine architecture
     print(f"\n[1/5] Inspecting base checkpoint: {base_model_path}")
     resolved_arch = args.arch
-    if resolved_arch is None:
-        try:
-            temp_meta = torch.load(base_model_path, map_location="cpu", weights_only=False)
-            if isinstance(temp_meta, dict) and "arch" in temp_meta:
-                resolved_arch = temp_meta["arch"]
-                print(f"  Detected architecture from checkpoint: {resolved_arch}")
-        except Exception:
-            pass
+    ckpt_meta = inspect_checkpoint_metadata(base_model_path)
+
+    if resolved_arch is None and "arch" in ckpt_meta:
+        resolved_arch = ckpt_meta["arch"]
+        print(f"  Detected architecture from checkpoint: {resolved_arch}")
 
     if resolved_arch is None:
-        resolved_arch = "efficientnet_b4"
-        print(f"  Architecture unspecified in metadata. Defaulting to: {resolved_arch}")
+        base_name_lower = base_model_path.name.lower()
+        if "mobilenet" in base_name_lower or "lamb" in base_name_lower:
+            resolved_arch = "mobilenet_v3_small"
+        else:
+            resolved_arch = "efficientnet_b4"
+        print(f"  Architecture unspecified. Resolved to: {resolved_arch}")
 
     # Determine image size based on architecture
     img_size = args.img_size
@@ -384,6 +392,7 @@ def refine(args: argparse.Namespace) -> Path:
                 arch=resolved_arch,
                 class_to_idx=CLASS_TO_IDX,
                 filename=target_ckpt_path.name,
+                save_safetensors=args.export_safetensors,
             )
 
         log_epoch(csv_log_path, {
@@ -417,6 +426,7 @@ def refine(args: argparse.Namespace) -> Path:
             arch=resolved_arch,
             class_to_idx=CLASS_TO_IDX,
             filename=target_ckpt_path.name,
+            save_safetensors=args.export_safetensors,
         )
 
     print("\n" + "=" * 75)

@@ -128,10 +128,28 @@ switch ($Action) {
 
         # Base model mount
         if ($BaseModel) {
+            if ($BaseModel -eq "./output/best_model.pt" -and -not (Test-Path $BaseModel)) {
+                if (Test-Path "./output/best_model.safetensors") {
+                    $BaseModel = "./output/best_model.safetensors"
+                } elseif (Test-Path "./output/model.safetensors") {
+                    $BaseModel = "./output/model.safetensors"
+                }
+            }
             $resolvedBase = Resolve-FullPath -Path $BaseModel -MustExist $true
             $baseItem = Get-Item -LiteralPath $resolvedBase
-            $baseDir = $baseItem.DirectoryName
-            $baseFile = $baseItem.Name
+            if ($baseItem.PSIsContainer) {
+                $foundModel = Get-ChildItem -Path $baseItem.FullName -File | Where-Object { $_.Extension -in '.pt', '.safetensors' } | Select-Object -First 1
+                if ($foundModel) {
+                    $baseDir = $baseItem.FullName
+                    $baseFile = $foundModel.Name
+                } else {
+                    $baseDir = $baseItem.FullName
+                    $baseFile = "best_model.pt"
+                }
+            } else {
+                $baseDir = $baseItem.DirectoryName
+                $baseFile = $baseItem.Name
+            }
             $mountArgs += "-v", "`"${baseDir}:/models:ro`""
             $refineArgs += "--base_model", "/models/$baseFile"
         } else {
@@ -175,11 +193,20 @@ switch ($Action) {
         $scanArgs = @()
 
         if ($Model) {
+            if ($Model -eq "./output/best_model.pt" -and -not (Test-Path $Model)) {
+                if (Test-Path "./output/best_model.safetensors") {
+                    $Model = "./output/best_model.safetensors"
+                } elseif (Test-Path "./output/model.safetensors") {
+                    $Model = "./output/model.safetensors"
+                }
+            }
             $resolvedModel = Resolve-FullPath -Path $Model -MustExist $true
             $modelItem = Get-Item -LiteralPath $resolvedModel
             if ($modelItem.PSIsContainer) {
+                $foundModel = Get-ChildItem -Path $modelItem.FullName -File | Where-Object { $_.Extension -in '.pt', '.safetensors' } | Select-Object -First 1
+                $modelFile = if ($foundModel) { $foundModel.Name } else { "best_model.pt" }
                 $mountArgs += "-v", "`"${resolvedModel}:/models:ro`""
-                $scanArgs += "--model", "/models/best_model.pt"
+                $scanArgs += "--model", "/models/$modelFile"
             } else {
                 $modelDir = $modelItem.DirectoryName
                 $modelFile = $modelItem.Name

@@ -77,8 +77,16 @@ elif [ "$1" = "refine" ]; then
     if [ $HAS_MODEL -eq 0 ]; then
         if [ -f "/models/best_model.pt" ]; then
             MODEL_ARG=(--base_model /models/best_model.pt)
+        elif [ -f "/models/best_model.safetensors" ]; then
+            MODEL_ARG=(--base_model /models/best_model.safetensors)
+        elif [ -f "/models/model.safetensors" ]; then
+            MODEL_ARG=(--base_model /models/model.safetensors)
         elif [ -f "/output/best_model.pt" ]; then
             MODEL_ARG=(--base_model /output/best_model.pt)
+        elif [ -f "/output/best_model.safetensors" ]; then
+            MODEL_ARG=(--base_model /output/best_model.safetensors)
+        elif [ -f "/output/model.safetensors" ]; then
+            MODEL_ARG=(--base_model /output/model.safetensors)
         fi
     fi
 
@@ -104,8 +112,16 @@ elif [ "$1" = "scan" ]; then
     if [ $HAS_MODEL -eq 0 ]; then
         if [ -f "/models/best_model.pt" ]; then
             MODEL_ARG=(--model /models/best_model.pt)
+        elif [ -f "/models/best_model.safetensors" ]; then
+            MODEL_ARG=(--model /models/best_model.safetensors)
+        elif [ -f "/models/model.safetensors" ]; then
+            MODEL_ARG=(--model /models/model.safetensors)
         elif [ -f "/output/best_model.pt" ]; then
             MODEL_ARG=(--model /output/best_model.pt)
+        elif [ -f "/output/best_model.safetensors" ]; then
+            MODEL_ARG=(--model /output/best_model.safetensors)
+        elif [ -f "/output/model.safetensors" ]; then
+            MODEL_ARG=(--model /output/model.safetensors)
         fi
     fi
 

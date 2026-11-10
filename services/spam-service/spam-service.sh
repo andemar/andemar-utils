@@ -88,9 +88,24 @@ case "$ACTION" in
         ABS_OUTPUT="$(cd "$OUTPUT_DIR" && pwd)"
         MOUNTS=("-v" "${ABS_OUTPUT}:/output")
 
+        if [[ "$BASE_MODEL" == "./output/best_model.pt" && ! -f "$BASE_MODEL" ]]; then
+            if [[ -f "./output/best_model.safetensors" ]]; then
+                BASE_MODEL="./output/best_model.safetensors"
+            elif [[ -f "./output/model.safetensors" ]]; then
+                BASE_MODEL="./output/model.safetensors"
+            fi
+        fi
+
         if [[ -f "$BASE_MODEL" ]]; then
             ABS_MODEL_DIR="$(cd "$(dirname "$BASE_MODEL")" && pwd)"
             MODEL_FILE="$(basename "$BASE_MODEL")"
+            MOUNTS+=("-v" "${ABS_MODEL_DIR}:/models:ro")
+            EXTRA_ARGS+=("--base_model" "/models/${MODEL_FILE}")
+        elif [[ -d "$BASE_MODEL" ]]; then
+            ABS_MODEL_DIR="$(cd "$BASE_MODEL" && pwd)"
+            FOUND_FILE="$(find "$ABS_MODEL_DIR" -maxdepth 1 -type f \( -name "*.pt" -o -name "*.safetensors" \) | head -n 1)"
+            MODEL_FILE="$(basename "$FOUND_FILE")"
+            [ -z "$MODEL_FILE" ] && MODEL_FILE="best_model.pt"
             MOUNTS+=("-v" "${ABS_MODEL_DIR}:/models:ro")
             EXTRA_ARGS+=("--base_model" "/models/${MODEL_FILE}")
         else

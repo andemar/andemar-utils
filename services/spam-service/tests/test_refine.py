@@ -12,9 +12,13 @@ from spam_service.model import (
 from spam_service.refine import parse_args as parse_refine_args, refine
 from spam_service.utils import (
     get_next_version,
+    inspect_checkpoint_metadata,
     load_checkpoint,
+    load_safetensors_pure_torch,
+    remap_timm_weights_if_needed,
     save_checkpoint,
     save_refined_checkpoint,
+    save_safetensors_pure_torch,
 )
 from spam_service.scan import parse_args as parse_scan_args, scan
 
@@ -66,6 +70,11 @@ def test_get_next_version_auto_increment(tmp_path: Path):
     tag_num, path_num = get_next_version(out_dir, "best_model.pt", version_tag="5")
     assert tag_num == "v5"
     assert path_num.name == "best_model_refined_v5.pt"
+
+    # Preserves .safetensors extension if base model is .safetensors
+    tag_st, path_st = get_next_version(out_dir, "model.safetensors")
+    assert tag_st == "v1"
+    assert path_st.name == "model_refined_v1.safetensors"
 
 
 def test_checkpoint_flexible_loading_and_module_strip(tmp_path: Path):
@@ -192,4 +201,83 @@ def test_refine_e2e_cpu(tmp_path: Path, sample_dataset_dir: Path):
     ])
     scan_results = scan(scan_args)
     assert len(scan_results) == 3  # 3 spam sample images
+
+
+def test_pure_torch_safetensors_roundtrip(tmp_path: Path):
+    tensors = {
+        "weight": torch.randn(4, 4, dtype=torch.float32),
+        "bias": torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float32),
+    }
+    metadata = {"arch": "mobilenet_v3_small", "version": "v1"}
+    st_path = tmp_path / "test.safetensors"
+
+    saved = save_safetensors_pure_torch(tensors, st_path, metadata=metadata)
+    assert saved.is_file()
+
+    loaded_tensors, loaded_meta = load_safetensors_pure_torch(st_path)
+    assert loaded_meta["arch"] == "mobilenet_v3_small"
+    assert torch.allclose(tensors["weight"], loaded_tensors["weight"])
+    assert torch.allclose(tensors["bias"], loaded_tensors["bias"])
+
+
+def test_inspect_checkpoint_metadata_safetensors(tmp_path: Path):
+    tensors = {
+        "conv_stem.weight": torch.randn(16, 3, 3, 3),
+        "conv_head.weight": torch.randn(1024, 96, 1, 1),
+    }
+    st_path = tmp_path / "timm_model.safetensors"
+    save_safetensors_pure_torch(tensors, st_path)
+
+    # Automatically infers mobilenet_v3_small from tensor keys
+    meta = inspect_checkpoint_metadata(st_path)
+    assert meta["arch"] == "mobilenet_v3_small"
+
+
+def test_remap_timm_weights():
+    model = build_model(arch="mobilenet_v3_small", pretrained=False, force_cpu=True)
+    timm_state_dict = {
+        "conv_stem.weight": torch.randn(16, 3, 3, 3),
+        "bn1.weight": torch.randn(16),
+        "blocks.5.0.conv.weight": torch.randn(576, 96, 1, 1),
+        "conv_head.weight": torch.randn(1024, 576, 1, 1),
+    }
+    remapped = remap_timm_weights_if_needed(timm_state_dict, model)
+    assert "features.0.0.weight" in remapped
+    assert "features.0.1.weight" in remapped
+    assert "features.12.0.weight" in remapped
+    assert "classifier.0.weight" in remapped
+    assert remapped["classifier.0.weight"].shape == (1024, 576)
+
+
+def test_refine_e2e_with_safetensors_base_model(tmp_path: Path, sample_dataset_dir: Path):
+    # 1. Create a .safetensors base model
+    base_dir = tmp_path / "safetensors_base"
+    base_dir.mkdir()
+    base_model = build_model(arch="mobilenet_v3_small", pretrained=False, force_cpu=True)
+    base_st_path = base_dir / "best_model.safetensors"
+    save_safetensors_pure_torch(base_model.state_dict(), base_st_path, metadata={"arch": "mobilenet_v3_small"})
+
+    # 2. Run refine pointing to .safetensors file
+    output_dir = tmp_path / "st_refined_output"
+    args = parse_refine_args([
+        "--base_model", str(base_st_path),
+        "--data_dir", str(sample_dataset_dir),
+        "--epochs", "1",
+        "--batch_size", "4",
+        "--lr", "1e-4",
+        "--output_dir", str(output_dir),
+        "--img_size", "64",
+        "--force_cpu",
+    ])
+
+    saved_refined_path = refine(args)
+
+    # 3. Verify primary refined checkpoint matches base format (.safetensors)
+    assert saved_refined_path.is_file()
+    assert saved_refined_path.name == "best_model_refined_v1.safetensors"
+
+    # 4. Verify companion .pt checkpoint with training metadata is ALSO created
+    pt_refined_path = output_dir / "best_model_refined_v1.pt"
+    assert pt_refined_path.is_file()
+
 
